@@ -13,7 +13,7 @@ import Foundation
 /// change (audit 2026-11-22, finding 1).
 ///
 /// **Sync.** All synced displays follow one *level*: the brightness of the
-/// built-in display (`external = level + syncOffset`, written clamped to 0…1).
+/// built-in display (`external = level + its own offset`, written clamped to 0…1).
 /// The level itself is not clamped to 0…1, so an external display pinned at
 /// 100 % by a positive offset comes back down by exactly one step, and mirrored
 /// displays move together (audit findings 9 and 10).
@@ -35,7 +35,7 @@ final class BrightnessController {
     static let echoTolerance = 0.01
     /// Below this difference two displays are considered already in sync.
     static let syncThreshold = 0.002
-    static let maxSyncOffset = 0.3
+    nonisolated static let maxSyncOffset = 0.3
 
     private let backend: BrightnessBackend
     private let writer: BrightnessWriter
@@ -52,8 +52,8 @@ final class BrightnessController {
     private var builtinDisplays = Set<CGDirectDisplayID>()
     private var unobserved = Set<CGDirectDisplayID>()
 
-    /// Brightness of external displays relative to the built-in one, when synced.
-    private(set) var syncOffset: Double = 0
+    /// Brightness of each external display relative to the built-in one, when synced.
+    private var offsets: [CGDirectDisplayID: Double] = [:]
     /// Current sync level (built-in brightness, unclamped). Nil: derive it from
     /// the displays' values.
     private var syncLevel: Double?
@@ -212,11 +212,19 @@ final class BrightnessController {
         setLevel(value - offset(of: reference), source: reference, sourceValue: value)
     }
 
-    /// Changes the offset; with sync on, external displays move at once around
-    /// the built-in display (the user is watching them while dragging).
-    func setSyncOffset(_ offset: Double) {
-        guard offset.isFinite else { return }
-        syncOffset = min(max(offset, -Self.maxSyncOffset), Self.maxSyncOffset)
+    func syncOffset(for display: CGDirectDisplayID) -> Double { offset(of: display) }
+
+    /// Restores saved offsets (launch, reconnect): nothing is written.
+    func setSyncOffsets(_ saved: [CGDirectDisplayID: Double]) {
+        offsets = saved.compactMapValues { $0.isFinite ? Self.clampOffset($0) : nil }
+        syncLevel = nil
+    }
+
+    /// Changes one external display's offset; with sync on, it moves at once around
+    /// the built-in display (the user is watching it while dragging).
+    func setSyncOffset(_ offset: Double, for display: CGDirectDisplayID) {
+        guard offset.isFinite, !builtinDisplays.contains(display) else { return }
+        offsets[display] = Self.clampOffset(offset)
         guard isSyncActive,
               let reference = displays.first(where: builtinDisplays.contains),
               let value = values[reference] else { return }
@@ -299,7 +307,11 @@ final class BrightnessController {
     }
 
     private func offset(of display: CGDirectDisplayID) -> Double {
-        builtinDisplays.contains(display) ? 0 : syncOffset
+        builtinDisplays.contains(display) ? 0 : offsets[display] ?? 0
+    }
+
+    nonisolated private static func clampOffset(_ offset: Double) -> Double {
+        min(max(offset, -maxSyncOffset), maxSyncOffset)
     }
 
     private func applyIfNeeded(_ value: Double, to display: CGDirectDisplayID) {
@@ -324,6 +336,9 @@ final class BrightnessController {
     /// the hardware once: a genuine change that looked like an echo is caught here.
     private func scheduleReconcile(_ display: CGDirectDisplayID) {
         reconcileWork.removeValue(forKey: display)?.cancel()
+        // Nothing to reconcile on a display that never reports changes (DDC/CI);
+        // a read there would also cost ~50 ms of I²C on the main thread.
+        guard backend.notifiesChanges(display) else { return }
         reconcileWork[display] = scheduler.schedule(after: Self.echoWindow + 0.1) { [weak self] in
             self?.reconcile(display)
         }

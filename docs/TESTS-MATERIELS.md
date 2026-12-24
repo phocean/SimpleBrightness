@@ -37,3 +37,6 @@ log stream --predicate 'subsystem == "com.jcbaptiste.SimpleBrightness"' --level 
 | 24 | Version P1+P2 (audits du 22/11) : F1/F2, synchro avec écart, près du maximum, menu | ✅ Validé | 22/11 | « Pas de saut » près du maximum confirmé ; fermeture du capot : relectures à 0,6 s et 3 s puis arrêt (journaux) |
 | 25 | Version P1+P2 : débranchement / rebranchement réel du Studio Display | ⏳ À revérifier | | Non exercé lors du contrôle du 22/11 (seule la fermeture du capot apparaît dans les journaux) |
 | 26 | Icône de la barre des menus : masquer, rouvrir l'app, seulement avec un écran externe | ✅ Validé | 22/11 | Réapparition menu ouvert à la réouverture ; visible avec le Studio, masquée sans, revient au rebranchement |
+| 27 | Dell U2515H (USB-C) par DDC/CI : curseur, F1/F2 avec répétition, synchro avec l'écart | ✅ Validé | 24/12 | 129 appuis, aucune erreur DDC dans les journaux ; CPU au repos 0 % |
+| 28 | Dell : débranchement / rebranchement, veille | ⏳ À faire | | |
+| 29 | Écart propre au Dell, mémorisé (relance de l'app, rebranchement) | ✅ Validé | 24/12 | |

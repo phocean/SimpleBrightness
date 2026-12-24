@@ -7,7 +7,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     struct Actions {
         var setBrightness: (CGDirectDisplayID, Double) -> Void
         var toggleSync: () -> Void
-        var setSyncOffset: (Double) -> Void
+        var setSyncOffset: (CGDirectDisplayID, Double) -> Void
         var requestAccessibility: () -> Void
     }
 
@@ -136,20 +136,22 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         sync.isEnabled = controller != nil
         menu.addItem(sync)
 
-        // Offset of external displays, only meaningful while syncing a built-in
-        // display with at least one external one.
-        if let controller, controller.isSyncEnabled, controller.canUseSyncOffset {
+        // One offset per external display, only meaningful while syncing it with
+        // the built-in display.
+        let externals = displayManager.displays.filter { !$0.isBuiltin && controller?.isSupported($0.id) == true }
+        for display in externals {
+            guard let controller, controller.isSyncEnabled, controller.canUseSyncOffset else { break }
             let view = MenuSliderView(
-                title: String(localized: "External Displays Offset"),
-                value: controller.syncOffset,
+                title: String(localized: "Offset — \(display.name)"),
+                value: controller.syncOffset(for: display.id),
                 range: -BrightnessController.maxSyncOffset...BrightnessController.maxSyncOffset,
                 step: 0.01,
                 centerMark: true,
                 format: { $0.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false))) })
-            view.onChange = { [actions] value in actions.setSyncOffset(value) }
+            view.onChange = { [actions] value in actions.setSyncOffset(display.id, value) }
             let item = NSMenuItem()
             item.view = view
-            item.toolTip = String(localized: "Brightness of external displays relative to the built-in display while synchronized.")
+            item.toolTip = String(localized: "Brightness of this display relative to the built-in display while synchronized. Saved for this display.")
             menu.addItem(item)
         }
 

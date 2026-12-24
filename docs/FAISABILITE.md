@@ -47,7 +47,19 @@ prototypes ciblés, puis avec l'app signée.
   32). L'app tient la synchro suspendue et relit les valeurs après stabilisation.
 - Au (dé)branchement, macOS fait lui-même varier l'écran interne (0,525 → 0,475 →
   0,525, mesuré app arrêtée).
-- Un écran tiers (DDC/CI) apparaît « non pris en charge » : hors MVP, volontairement.
+- Écrans tiers : pris en charge par DDC/CI depuis la 0.2 (voir ci-dessous) ; un
+  écran qui ne répond pas au DDC/CI reste « non pris en charge ».
+
+## DDC/CI (v0.2, mesuré le 24 décembre 2026)
+
+Dell U2515H relié en USB-C à un MacBook Pro M4, macOS 27.3 :
+- `IOAVServiceReadI2C` / `IOAVServiceWriteI2C` (privés, IOKit) présents ; lecture de la
+  luminosité (VCP 0x10) en 46 à 49 ms ; écriture relue exactement (96 → 81 → 96).
+- Association écran ↔ service I²C : le `DCPAVServiceProxy` externe n'est **pas** sous le
+  nœud de l'écran (`dispext0`) mais sous le coprocesseur d'affichage ; le lien est le
+  nom (`dispext0:dcpav-service-epic:0`). Les identifiants EDID du framebuffer
+  (fabricant 4268, produit 53358, série 808735052) correspondent à ceux de CoreGraphics.
+- Aucune notification de changement : synchro à sens unique pour ces écrans.
 - Interception des touches : autorisation **Accessibilité** obligatoire (tap actif).
   Sans elle, macOS garde son comportement natif.
 - Mac App Store impossible : API privées et tap actif incompatibles avec le bac à sable.

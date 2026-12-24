@@ -18,7 +18,7 @@ final class BrightnessControllerTests: XCTestCase {
 
     func testRestoringSyncAtLaunchDoesNotAlign() {
         let rig = Rig()
-        rig.controller.setSyncOffset(0.1)
+        rig.controller.setSyncOffset(0.1, for: studio)
         rig.controller.setSyncEnabled(true, reference: nil)
         XCTAssertTrue(rig.writer.writes.isEmpty)
     }
@@ -241,9 +241,9 @@ final class BrightnessControllerRobustnessTests: XCTestCase {
         rig.controller.setSyncEnabled(true, reference: nil)
         rig.controller.hardwareDidChange(builtin, .nan)
         rig.controller.setBrightness(.nan, for: builtin)
-        rig.controller.setSyncOffset(.nan)
+        rig.controller.setSyncOffset(.nan, for: studio)
         XCTAssertEqual(rig.controller.value(of: builtin), 0.5)
-        XCTAssertEqual(rig.controller.syncOffset, 0)
+        XCTAssertEqual(rig.controller.syncOffset(for: studio), 0)
         XCTAssertTrue(rig.writer.writes.isEmpty)
     }
 
@@ -263,9 +263,9 @@ final class BrightnessControllerRobustnessTests: XCTestCase {
 final class SyncOffsetTests: XCTestCase {
     private func syncedRig(builtin b: Double = 0.5, studio s: Double = 0.5, offset: Double) -> Rig {
         let rig = Rig(builtin: b, studio: s)
-        rig.controller.setSyncOffset(offset)
+        rig.controller.setSyncOffset(offset, for: studio)
         rig.controller.setSyncEnabled(true, reference: nil)
-        rig.controller.setSyncOffset(offset)                       // align now that sync is on
+        rig.controller.setSyncOffset(offset, for: studio)          // align now that sync is on
         rig.deliverEchoes()
         return rig
     }
@@ -290,8 +290,8 @@ final class SyncOffsetTests: XCTestCase {
         let rig = syncedRig(offset: 0.2)
         rig.controller.setBrightness(0.95, for: builtin)
         XCTAssertEqual(rig.controller.value(of: studio), 1.0)
-        rig.controller.setSyncOffset(5)
-        XCTAssertEqual(rig.controller.syncOffset, BrightnessController.maxSyncOffset)
+        rig.controller.setSyncOffset(5, for: studio)
+        XCTAssertEqual(rig.controller.syncOffset(for: studio), BrightnessController.maxSyncOffset)
     }
 
     /// Finding 9: an external display pinned at 100 % must not make the next step
@@ -330,5 +330,31 @@ final class SyncOffsetTests: XCTestCase {
         XCTAssertTrue(rig.controller.canUseSyncOffset)
         rig.controller.updateDisplays([studio], builtin: [])
         XCTAssertFalse(rig.controller.canUseSyncOffset)
+    }
+
+    func testOffsetsArePerDisplay() {
+        let rig = Rig(builtin: 0.5, studio: 0.5)
+        let dell: CGDirectDisplayID = 3
+        rig.backend.hardware[dell] = 0.5
+        rig.controller.updateDisplays([builtin, studio, dell], builtin: [builtin])
+        rig.controller.setSyncOffsets([studio: 0.1, dell: -0.2])
+        rig.controller.setSyncEnabled(true, reference: builtin)
+        XCTAssertEqual(rig.controller.value(of: studio)!, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(rig.controller.value(of: dell)!, 0.3, accuracy: 1e-9)
+        rig.controller.setSyncOffset(0.0, for: dell)
+        XCTAssertEqual(rig.controller.value(of: dell)!, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(rig.controller.value(of: studio)!, 0.6, accuracy: 1e-9, "the other display keeps its offset")
+    }
+
+    func testBuiltinNeverGetsAnOffset() {
+        let rig = Rig()
+        rig.controller.setSyncOffset(0.2, for: builtin)
+        XCTAssertEqual(rig.controller.syncOffset(for: builtin), 0)
+    }
+
+    func testRestoringOffsetsWritesNothing() {
+        let rig = Rig()
+        rig.controller.setSyncOffsets([studio: 0.2])
+        XCTAssertTrue(rig.writer.writes.isEmpty)
     }
 }

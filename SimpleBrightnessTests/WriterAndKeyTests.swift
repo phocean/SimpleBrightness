@@ -105,3 +105,49 @@ final class MenuBarIconModeTests: XCTestCase {
         XCTAssertTrue(MenuBarIconMode.hidden.isVisible(hasExternalDisplay: true, revealed: true))
     }
 }
+
+final class DDCProtocolTests: XCTestCase {
+    func testGetVCPRequestChecksum() {
+        // 0x6E ^ 0x51 ^ 0x82 ^ 0x01 ^ 0x10 = 0xAC (reference value used by DDC tools)
+        XCTAssertEqual(DDCProtocol.getVCPRequest(0x10), [0x82, 0x01, 0x10, 0xAC])
+    }
+
+    func testSetVCPRequest() {
+        let packet = DDCProtocol.setVCPRequest(0x10, value: 81)
+        XCTAssertEqual(Array(packet.prefix(5)), [0x84, 0x03, 0x10, 0x00, 0x51])
+        XCTAssertEqual(packet.last, packet.dropLast().reduce(0x6E ^ 0x51, ^))
+    }
+
+    func testParseReply() {
+        // Reply captured from a Dell U2515H at 96 / 100.
+        let reply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x60, 0x00, 0x00]
+        let parsed = DDCProtocol.parseVCPReply(reply, code: 0x10)
+        XCTAssertEqual(parsed?.current, 96)
+        XCTAssertEqual(parsed?.maximum, 100)
+    }
+
+    func testRejectsErrorsAndOtherCodes() {
+        let unsupported: [UInt8] = [0x6E, 0x88, 0x02, 0x01, 0x10, 0x00, 0x00, 0x64, 0x00, 0x60, 0x00, 0x00]
+        XCTAssertNil(DDCProtocol.parseVCPReply(unsupported, code: 0x10))
+        let otherCode: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x12, 0x00, 0x00, 0x64, 0x00, 0x60, 0x00, 0x00]
+        XCTAssertNil(DDCProtocol.parseVCPReply(otherCode, code: 0x10))
+        XCTAssertNil(DDCProtocol.parseVCPReply([UInt8](repeating: 0, count: 12), code: 0x10))
+    }
+}
+
+@MainActor
+final class SilentDisplayTests: XCTestCase {
+    func testNoReconcileReadForDisplaysWithoutNotifications() {
+        let rig = Rig()
+        rig.backend.silent = [Rig.studio]
+        rig.controller.setSyncEnabled(true, reference: nil)
+        rig.controller.setBrightness(0.8, for: Rig.builtin)       // studio follows (one-way)
+        XCTAssertEqual(rig.controller.value(of: Rig.studio), 0.8)
+        rig.deliverEchoes()
+        let readsBefore = rig.backend.reads
+        rig.backend.hardware[Rig.studio] = 0.2                    // changed with its own buttons
+        rig.scheduler.advance(by: 10)
+        XCTAssertEqual(rig.backend.reads, readsBefore + 1, "only the built-in display is reconciled")
+        XCTAssertEqual(rig.controller.value(of: Rig.studio), 0.8)
+    }
+}

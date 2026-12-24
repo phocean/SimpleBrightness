@@ -32,14 +32,19 @@ final class CoalescingWriter: BrightnessWriter, @unchecked Sendable {
     private var draining = Set<CGDirectDisplayID>()
     private var failureHandler: (@MainActor (CGDirectDisplayID, Int) -> Void)?
 
-    private let minInterval: TimeInterval
+    private let minInterval: @Sendable (CGDirectDisplayID) -> TimeInterval
     private let write: @Sendable (CGDirectDisplayID, Double) -> Bool
 
-    /// - Parameter minInterval: 25 ms caps each display at 40 writes/s, smooth to
-    ///   the eye and well within what DisplayServices handles.
-    init(minInterval: TimeInterval = 0.025, write: @escaping @Sendable (CGDirectDisplayID, Double) -> Bool) {
+    /// - Parameter minInterval: pause after each write, per display: 25 ms (40
+    ///   writes/s) for DisplayServices, 50 ms for DDC/CI monitors.
+    init(minInterval: @escaping @Sendable (CGDirectDisplayID) -> TimeInterval,
+         write: @escaping @Sendable (CGDirectDisplayID, Double) -> Bool) {
         self.minInterval = minInterval
         self.write = write
+    }
+
+    convenience init(minInterval: TimeInterval = 0.025, write: @escaping @Sendable (CGDirectDisplayID, Double) -> Bool) {
+        self.init(minInterval: { _ in minInterval }, write: write)
     }
 
     /// Called on the main queue when a write fails, with its generation.
@@ -82,7 +87,7 @@ final class CoalescingWriter: BrightnessWriter, @unchecked Sendable {
                     MainActor.assumeIsolated { handler?(display, next.generation) }
                 }
             }
-            Thread.sleep(forTimeInterval: minInterval)
+            Thread.sleep(forTimeInterval: minInterval(display))
         }
     }
 }

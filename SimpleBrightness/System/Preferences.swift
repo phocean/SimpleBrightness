@@ -10,15 +10,23 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: syncKey) }
     }
 
-    private static let offsetKey = "syncOffset"
+    /// 0.1.0 stored one offset for every external display: it is the starting value
+    /// of any display that has no offset of its own yet.
+    private static let legacyOffsetKey = "syncOffset"
+    private static let offsetsKey = "syncOffsets"
 
-    /// External displays relative to the built-in one while synced (0 by default).
-    static var syncOffset: Double {
-        get {
-            let value = UserDefaults.standard.double(forKey: offsetKey)
-            return value.isFinite ? value : 0   // a hand-edited NaN must not disable sync
-        }
-        set { UserDefaults.standard.set(newValue, forKey: offsetKey) }
+    /// Offset of one external display, keyed by its stable identity
+    /// (`DisplayInfo.persistentKey`), 0 by default.
+    static func syncOffset(forKey key: String) -> Double {
+        let saved = UserDefaults.standard.dictionary(forKey: offsetsKey)?[key] as? Double
+        let value = saved ?? UserDefaults.standard.double(forKey: legacyOffsetKey)
+        return value.isFinite ? value : 0   // a hand-edited NaN must not disable sync
+    }
+
+    static func setSyncOffset(_ offset: Double, forKey key: String) {
+        var all = UserDefaults.standard.dictionary(forKey: offsetsKey) ?? [:]
+        all[key] = offset
+        UserDefaults.standard.set(all, forKey: offsetsKey)
     }
 
     private static let iconModeKey = "menuBarIconMode"

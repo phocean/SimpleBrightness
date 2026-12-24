@@ -41,9 +41,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Unit tests run inside the app as host: do not create the menu, the event
         // tap or the Accessibility prompt there.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        let backend = DisplayServicesBackend()
+        // DisplayServices for the built-in panel and Apple displays, DDC/CI for the others.
+        let backend = CompositeBackend(displayServices: DisplayServicesBackend(), ddc: DDCBackend())
         if let backend {
-            let writer = CoalescingWriter { display, value in backend.setBrightness(value, of: display) }
+            let writer = CoalescingWriter(minInterval: { backend.minWriteInterval(for: $0) },
+                                          write: { display, value in backend.setBrightness(value, of: display) })
             let controller = BrightnessController(backend: backend, writer: writer)
             writer.onFailure = { [weak controller] display, generation in
                 controller?.writeDidFail(on: display, generation: generation)
@@ -58,9 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayManager.onReconfiguration = { [weak self] in self?.displaysDidChange() }
         displayManager.start()
         controller?.updateDisplays(supportedDisplayIDs(), builtin: builtinDisplayIDs())
-        // Restore the mode and offset only: no brightness is written at launch
-        // (sync is still off while the offset is restored).
-        controller?.setSyncOffset(Preferences.syncOffset)
+        // Restore the mode and offsets only: no brightness is written at launch
+        // (sync is still off while the offsets are restored).
+        restoreSyncOffsets()
         controller?.setSyncEnabled(Preferences.isSyncEnabled, reference: nil)
 
         statusMenu = StatusMenuController(
@@ -70,9 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             actions: .init(
                 setBrightness: { [weak self] display, value in self?.controller?.setBrightness(value, for: display) },
                 toggleSync: { [weak self] in self?.toggleSync() },
-                setSyncOffset: { [weak self] offset in
-                    Preferences.syncOffset = offset
-                    self?.controller?.setSyncOffset(offset)
+                setSyncOffset: { [weak self] display, offset in
+                    guard let self, let info = self.displayManager.displays.first(where: { $0.id == display }) else { return }
+                    Preferences.setSyncOffset(offset, forKey: info.persistentKey)
+                    self.controller?.setSyncOffset(offset, for: display)
                 },
                 requestAccessibility: { [weak self] in self?.requestAccessibility() }))
         controller?.onValueChanged = { [weak self] display, value in
@@ -205,7 +208,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func reloadDisplays() {
         displayManager.refresh()
         controller?.updateDisplays(supportedDisplayIDs(), builtin: builtinDisplayIDs(), resubscribe: true)
+        restoreSyncOffsets()
         statusMenu?.displaysDidChange()
+    }
+
+    /// Each external display gets back its own saved offset, whatever ID macOS gave it.
+    private func restoreSyncOffsets() {
+        let external = displayManager.displays.filter { !$0.isBuiltin }
+        controller?.setSyncOffsets(Dictionary(uniqueKeysWithValues: external.map {
+            ($0.id, Preferences.syncOffset(forKey: $0.persistentKey))
+        }))
     }
 
     /// Measured on macOS 27.3 (2026-11-22), unplugging and replugging a Studio

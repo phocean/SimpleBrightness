@@ -6,6 +6,12 @@ struct DisplayInfo: Equatable {
     let name: String
     let isBuiltin: Bool
     let isSupported: Bool
+
+    /// Stable across reconnections (the CGDirectDisplayID may change): EDID vendor,
+    /// model and serial, as macOS reports them.
+    var persistentKey: String {
+        "\(CGDisplayVendorNumber(id))-\(CGDisplayModelNumber(id))-\(CGDisplaySerialNumber(id))"
+    }
 }
 
 /// Display topology: which displays are online, what they are called, which one

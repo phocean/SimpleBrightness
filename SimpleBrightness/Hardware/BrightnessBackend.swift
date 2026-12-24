@@ -29,4 +29,12 @@ protocol BrightnessBackend: AnyObject, Sendable {
     /// Called on the main queue for every brightness change the system reports,
     /// including the ones this app caused itself.
     @MainActor var onChange: (@MainActor (CGDirectDisplayID, Double) -> Void)? { get set }
+
+    /// Whether the system reports this display's changes (false for DDC/CI
+    /// monitors: no echo to filter, nothing to reconcile, sync is one-way).
+    func notifiesChanges(_ display: CGDirectDisplayID) -> Bool
+}
+
+extension BrightnessBackend {
+    func notifiesChanges(_ display: CGDirectDisplayID) -> Bool { true }
 }

@@ -32,12 +32,12 @@
         }
       }
     },
-    "Brightness of external displays relative to the built-in display while synchronized.": {
+    "Brightness of this display relative to the built-in display while synchronized. Saved for this display.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Luminosité des écrans externes par rapport à l’écran intégré pendant la synchronisation."
+            "value": "Luminosité de cet écran par rapport à l’écran intégré pendant la synchronisation. Mémorisé pour cet écran."
           }
         }
       }
@@ -68,16 +68,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Écrans"
-          }
-        }
-      }
-    },
-    "External Displays Offset": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Écart des écrans externes"
           }
         }
       }
@@ -118,6 +108,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aucun écran détecté"
+          }
+        }
+      }
+    },
+    "Offset — %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écart — %@"
           }
         }
       }

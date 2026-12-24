@@ -12,6 +12,7 @@ Rien d'autre : pas de gestion d'écrans, pas de réseau, pas de télémétrie.
 |---|---|
 | Pointeur sur l'écran interne | Rétroéclairage du MacBook |
 | Pointeur sur un Studio Display (ou autre écran Apple) | Rétroéclairage de cet écran |
+| Pointeur sur un écran tiers compatible DDC/CI (Dell, LG…) | Rétroéclairage de cet écran, par DDC/CI |
 | MacBook fermé | Écran externe actif |
 | Pointeur sur un écran non pris en charge | Touche rendue à macOS (comportement natif) |
 | ⌥ + F1/F2 | Rendu à macOS (ouvre les réglages Moniteurs) |
@@ -23,6 +24,18 @@ Incréments : 16 crans, comme macOS. L'OSD de luminosité s'affiche sur l'écran
 **Menu** (icône soleil) : un curseur par écran pris en charge, la liste des écrans non
 pris en charge, *Synchroniser la luminosité* (et son écart réglable), *Icône dans la
 barre des menus*, *Ouvrir à la connexion*, *Quitter*.
+
+**Écrans tiers (DDC/CI).** La plupart des écrans de bureau acceptent des commandes
+de luminosité par leur câble (DisplayPort, USB-C, souvent HDMI) : c'est le standard
+VESA DDC/CI, qui règle le vrai rétroéclairage. Un tel écran a son curseur, répond à
+F1/F2 et suit la synchronisation. Différences avec un écran Apple :
+- une commande prend ~50 ms : le réglage est un peu moins fluide ;
+- l'écran ne signale pas ses changements : un réglage fait avec ses propres boutons
+  n'est pas propagé aux autres écrans, et l'app le découvre à la prochaine relecture
+  (ouverture du menu après un branchement, réveil) ;
+- le DDC/CI doit être activé dans le menu de l'écran (il l'est presque toujours) ;
+- deux écrans strictement identiques sans numéro de série ne sont pas pilotés, pour
+  ne jamais régler le mauvais.
 
 **Icône dans la barre des menus** : *Toujours afficher* (par défaut), *Seulement avec
 un écran externe* (pris en charge ou non), ou *Masquer*. Une icône masquée réapparaît,
@@ -37,10 +50,12 @@ nouveau à la fermeture du menu.
 - Échelle normalisée 0–100 % : deux écrans à 50 % **n'émettent pas forcément la même
   luminance** (un Studio Display monte à 600 nits, l'écran interne du MacBook Pro à
   1 000 nits en SDR). Pas d'égalisation photométrique dans cette version.
-- **Écart des écrans externes** (facultatif, 0 par défaut) : un curseur, visible
-  dans le menu quand la synchro est active, place les écrans externes de −30 % à
-  +30 % par rapport à l'écran interne. Exemple : à +10 %, l'interne à 60 % donne le
-  Studio Display à 70 %. La relation est tenue dans les deux sens, bornée à 0–100 %.
+- **Écart par écran externe** (facultatif, 0 par défaut) : un curseur par écran
+  externe, visible dans le menu quand la synchro est active, le place de −30 % à
+  +30 % par rapport à l'écran interne. Exemple : à +10 %, l'interne à 60 % donne cet
+  écran à 70 %. La relation est tenue dans les deux sens, bornée à 0–100 %. Chaque
+  écart est **mémorisé pour son écran** (fabricant, modèle, numéro de série) et
+  retrouvé à chaque branchement.
 - À l'activation, les écrans s'alignent sur celui qui est sous le pointeur.
 - Au lancement, au réveil et au rebranchement, **rien n'est réécrit** : l'alignement
   se fait au prochain changement. Cela évite tout saut de luminosité inattendu.
@@ -97,7 +112,7 @@ touche autre que F1/F2 et n'enregistre aucune touche. Cette limite est tenue par
 code (`Input/BrightnessKeyTap.swift`), pas par le système.
 
 Aucun accès réseau, aucune télémétrie, aucun privilège administrateur ni service
-système. Seuls quatre réglages sont conservés (`syncEnabled`, `syncOffset`, `menuBarIconMode`, `didPromptAccessibility`).
+système. Seuls quatre réglages sont conservés (`syncEnabled`, `syncOffsets` par écran, `menuBarIconMode`, `didPromptAccessibility`).
 Les builds Release ne portent pas `get-task-allow` : `make build` refuse sinon, et
 refuse aussi si `codesign` échoue. Les builds Debug et de test sont signés ad hoc sous
 un autre identifiant (`com.jcbaptiste.SimpleBrightness.debug`) : ils ne peuvent jamais
@@ -140,7 +155,8 @@ ni extension, ni fichier hors de ses préférences.
 ## Limitations
 
 - Écrans pris en charge : écran interne et écrans Apple pilotés par DisplayServices
-  (Studio Display vérifié). Les écrans tiers DDC/CI sont listés « non pris en charge ».
+  (Studio Display vérifié), écrans tiers par DDC/CI (Dell U2515H en USB-C vérifié).
+  Un écran qui ne répond à aucun des deux est listé « non pris en charge ».
 - **Aucun repli logiciel** : jamais de gamma ni de superposition. Un écran non
   pilotable reste tel quel.
 - OSD : l'ancien style. Le nouvel OSD de macOS 27 est dessiné par Control Center sans
@@ -158,10 +174,12 @@ démarre quand même et l'indique au lieu de planter.
 | API | Fichier | Rôle | Compatibilité |
 |---|---|---|---|
 | `DisplayServices.framework` : Get/Set/CanChangeBrightness, (Un)RegisterForBrightnessChangeNotifications | `Hardware/DisplayServicesBackend.swift` | Luminosité matérielle, notifications | Stable depuis macOS 11 ; vérifié sur 27.3. Également utilisé par MonitorControl et Lunar |
+| `IOKit` : `IOAVServiceCreateWithService`, `IOAVServiceReadI2C`, `IOAVServiceWriteI2C` | `Hardware/DDCBackend.swift` | DDC/CI des écrans tiers (I²C) | Apple Silicon ; vérifié sur 27.3. Également utilisé par MonitorControl, m1ddc et BetterDisplay |
 | `OSD.framework` : `OSDManager` | `System/BrightnessOSD.swift` | OSD | Cosmétique, facultatif |
 
-Tout le reste est public : CoreGraphics (topologie, pointeur, tap), AppKit,
-ServiceManagement, UserDefaults.
+Tout le reste est public : CoreGraphics (topologie, pointeur, tap), IOKit (registre),
+AppKit, ServiceManagement, UserDefaults. Un routeur (`Hardware/CompositeBackend.swift`)
+choisit pour chaque écran DisplayServices ou DDC/CI.
 
 ## Développement
 
@@ -169,7 +187,7 @@ ServiceManagement, UserDefaults.
 make test
 ```
 
-38 tests unitaires couvrent la logique de synchronisation (échos même tardifs, convergence,
+46 tests unitaires couvrent la logique de synchronisation (échos même tardifs, convergence,
 pas de boucle, suspension, rebranchement sans écriture, échec d'écriture même périmé, écart près des bornes,
 écrans en miroir, stabilisation, `NaN`), l'écrivain (fusion, annulation, échec) et le
 décodage des touches et le calcul des crans. Les tests

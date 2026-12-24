@@ -8,6 +8,10 @@ final class FakeBackend: BrightnessBackend, @unchecked Sendable {
     var hardware: [CGDirectDisplayID: Double]
     var unreadable = Set<CGDirectDisplayID>()
     var refusesObservation = Set<CGDirectDisplayID>()
+    /// Displays that never report changes (DDC/CI monitors).
+    var silent = Set<CGDirectDisplayID>()
+    private(set) var reads = 0
+    func notifiesChanges(_ display: CGDirectDisplayID) -> Bool { !silent.contains(display) }
     private(set) var observed = Set<CGDirectDisplayID>()
     @MainActor var onChange: (@MainActor (CGDirectDisplayID, Double) -> Void)?
 
@@ -15,7 +19,8 @@ final class FakeBackend: BrightnessBackend, @unchecked Sendable {
 
     func supports(_ display: CGDirectDisplayID) -> Bool { brightness(of: display) != nil }
     func brightness(of display: CGDirectDisplayID) -> Double? {
-        unreadable.contains(display) ? nil : hardware[display]
+        reads += 1
+        return unreadable.contains(display) ? nil : hardware[display]
     }
     func setBrightness(_ value: Double, of display: CGDirectDisplayID) -> Bool {
         hardware[display] = value
